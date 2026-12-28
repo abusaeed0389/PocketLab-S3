@@ -1,0 +1,8 @@
+*.stl binary
+*.png binary
+*.jar binary
+android/gradlew text eol=lf
+web/site/simulator.html linguist-generated=true
+prototype/case_viewer.html linguist-generated=true
+tools/meshes.json linguist-generated=true
+simulation/wokwi-web/* linguist-generated=true

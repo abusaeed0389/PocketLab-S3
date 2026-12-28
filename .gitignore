@@ -1,0 +1,14 @@
+.pio/
+__pycache__/
+*.pyc
+shots/
+dist/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.keystore
+*.jks
+tools/pocketlab.wasm
+tools/meshes_v1.json
+.DS_Store

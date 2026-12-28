@@ -1,0 +1,42 @@
+plugins {
+    id 'com.android.application'
+}
+
+def keystorePath = System.getenv('KEYSTORE_FILE')
+
+android {
+    namespace 'com.isaeedx.pocketlab'
+    compileSdk 35
+
+    defaultConfig {
+        applicationId 'com.isaeedx.pocketlab'
+        minSdk 26
+        targetSdk 34
+        versionCode((System.getenv('BUILD_NUMBER') ?: '1') as int)
+        versionName rootProject.file('../VERSION').text.trim()
+    }
+
+    // The UI is the website itself, so both always match.
+    sourceSets { main { assets.srcDirs = ['../../web/site'] } }
+
+    signingConfigs {
+        release {
+            if (keystorePath) {          // values come from CI secrets, never from source
+                storeFile file(keystorePath)
+                storePassword System.getenv('KEYSTORE_PASSWORD')
+                keyAlias System.getenv('KEY_ALIAS')
+                keyPassword System.getenv('KEY_PASSWORD')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (keystorePath) signingConfig signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

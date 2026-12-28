@@ -1,0 +1,6 @@
+{
+  "name": "pocketlab-s3-web",
+  "private": true,
+  "type": "module",
+  "scripts": { "build": "node web/build.mjs" }
+}

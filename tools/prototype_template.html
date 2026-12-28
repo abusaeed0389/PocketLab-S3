@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#ffffff">
+<title>PocketLab S3 Simulator</title>
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<style>
+body{padding-bottom:0}
+main{max-width:calc(var(--container) + 64px);margin:0 auto}
+.sim{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-4);margin-top:var(--space-6)}
+.sim>div{min-width:0}
+.sim .model{order:2}
+@media(min-width:900px){.sim{grid-template-columns:minmax(0,7fr) minmax(320px,5fr);align-items:start}.sim .model{order:0}}
+#stage{position:relative;overflow:hidden;isolation:isolate;contain:strict;height:320px;height:clamp(240px,46vh,520px);border-radius:var(--radius-md);background:var(--color-text);touch-action:none;cursor:grab}
+#gl{position:absolute;inset:0;width:100%;height:100%;display:block}
+#tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.tag{position:absolute;transform:translate(-50%,-50%);font-size:var(--text-xs);background:var(--color-bg);color:var(--color-text);border:1px solid var(--color-accent);border-radius:var(--radius-sm);padding:0 var(--space-1);white-space:nowrap}
+#no3d{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:var(--space-4);color:var(--color-bg);background:var(--color-text)}
+#lcd{width:100%;max-width:320px;display:block;margin:var(--space-3) auto 0;aspect-ratio:1;image-rendering:pixelated;border-radius:var(--radius-md);border:8px solid var(--color-text)}
+.pad{display:grid;grid-template-columns:repeat(3,minmax(0,72px));grid-auto-rows:56px;gap:var(--space-2);justify-content:center;margin-top:var(--space-4);padding-top:var(--space-4);border-top:1px solid var(--color-border)}
+.pad .btn{padding:0;font-family:var(--font-mono);user-select:none;-webkit-user-select:none;touch-action:none}
+.pad .btn.on,.pad .btn:active{background:var(--color-accent-soft);border-color:var(--color-accent)}
+.pad svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.5}
+.views{border-top:1px solid var(--color-border);padding-top:var(--space-4)}
+.bench label{display:flex;justify-content:space-between;gap:var(--space-3);align-items:center;min-height:48px}
+.bench input[type=range]{width:55%}
+.bench input[type=checkbox]{width:24px;height:24px}
+</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="index.html"><img src="logo.svg" alt="" width="32" height="32"><span>PocketLab S3</span></a>
+  <button id="lang" class="btn btn-ghost" type="button" data-i18n="lang.switch">বাংলা</button>
+</header>
+<main>
+<p><a class="btn btn-secondary" href="index.html" data-i18n="sim.back">Back to website</a></p>
+<h1 data-i18n="sim.title">Virtual device</h1>
+<p class="lead" data-i18n="sim.sub"></p>
+<div class="sim">
+<div class="model">
+  <section class="card">
+    <h2 data-i18n="sim.model">3D model</h2>
+    <div id="stage"><canvas id="gl"></canvas><div id="tags"></div><div id="no3d" data-i18n="sim.no3d" hidden></div></div>
+    <div class="row views" id="views" role="group" data-i18n-label="sim.views"></div>
+    <label class="field"><span data-i18n="sim.explode">Explode</span><input type="range" id="explode" min="0" max="14" value="0"></label>
+    <div class="row"><button type="button" class="btn btn-secondary" id="xray" aria-pressed="false" data-i18n="sim.inside">See inside</button><button type="button" class="btn btn-secondary" id="labels" aria-pressed="false" data-i18n="sim.labels">Labels</button></div>
+    <p class="note" data-i18n="sim.hint"></p>
+    <p class="note" data-i18n="hw.case"></p>
+  </section>
+</div>
+<div>
+  <section class="card">
+    <h2 data-i18n="sim.screen">Screen and buttons</h2>
+    <canvas id="lcd" width="240" height="240"></canvas>
+    <div class="pad">
+      <span></span><button class="btn btn-secondary" data-b="1" data-i18n-label="key.up"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button><span></span>
+      <button class="btn btn-secondary" data-b="4" data-i18n-label="key.left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 6l-6 6 6 6"/></svg></button><button class="btn btn-secondary" data-b="16">OK</button><button class="btn btn-secondary" data-b="8" data-i18n-label="key.right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button>
+      <span></span><button class="btn btn-secondary" data-b="2" data-i18n-label="key.down"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button><button class="btn btn-secondary" data-b="32">Back</button>
+    </div>
+  </section>
+  <section class="card bench">
+    <h2 data-i18n="sim.bench">Virtual bench</h2>
+    <label><span data-i18n="sim.in">Input pin HIGH</span><input type="checkbox" id="din"></label>
+    <label><span data-i18n="sim.adc">Analog input</span><input type="range" id="adc" min="0" max="4095" value="2048"></label>
+    <div class="row"><button type="button" class="btn btn-secondary" id="sound" aria-pressed="false" data-i18n="sim.sound">Sound</button><button type="button" class="btn btn-secondary" id="reboot" data-i18n="sim.reboot">Reboot</button></div>
+  </section>
+</div>
+</div>
+</main>
+<script src="lang/en.js"></script>
+<script src="lang/bn.js"></script>
+<script src="i18n.js"></script>
+<script>
+const DATA = __DATA__;
+const WASM = "__WASM__";
+const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const $ = id => document.getElementById(id);
+const store = { get(){try{return JSON.parse(localStorage.getItem('pl-s3'))}catch(e){return null}}, set(v){try{localStorage.setItem('pl-s3',JSON.stringify(v))}catch(e){}} };
+
+let W, mask = 0, t0 = performance.now(), audio = null, soundOn = false, osc = null, lastSetting = '';
+const latch = new Map();               // keeps very short taps longer than the debounce time
+function press(b){ mask |= b; latch.set(b, performance.now()); }
+function release(b){ const wait = Math.max(0, 70 - (performance.now() - (latch.get(b)||0))); const stamp = latch.get(b); setTimeout(()=>{ if (latch.get(b)===stamp) mask &= ~b; }, wait); }
+
+async function boot(){
+  const { instance } = await WebAssembly.instantiate(bytes(WASM), {});
+  W = instance.exports;
+  const s = store.get() || [80,0,1,1,0];
+  W.init(...s); t0 = performance.now();
+  W.set_lab_in(+$('din').checked);
+  W.set_analog(+$('adc').value); dirty = true;
+}
+
+// ---------- screen ----------
+const lcd = $('lcd').getContext('2d'), img = lcd.createImageData(240,240);
+function drawLcd(){
+  const fb = new Uint16Array(W.memory.buffer, W.framebuffer(), 57600), k = W.brightness()/100, d = img.data;
+  for (let i=0;i<57600;i++){ const c = fb[i]; d[4*i]=((c>>11)*255/31)*k; d[4*i+1]=(((c>>5)&63)*255/63)*k; d[4*i+2]=((c&31)*255/31)*k; d[4*i+3]=255; }
+  let sum = 0; for (let i=0;i<57600;i+=1) sum = (sum*31 + fb[i]) | 0; sum = (sum + W.brightness())|0;
+  if (sum!==lcdSum){ lcdSum=sum; dirty=true; lcd.putImageData(img,0,0); }
+}
+
+// ---------- tiny WebGL viewer ----------
+const cv = $('gl'), stage = $('stage');
+// Opaque, non-multisampled canvas: transparent MSAA layers leave ghost images on some low-end phone GPUs.
+let gl = null;
+try { gl = cv.getContext('webgl', {alpha:false, antialias:false, powerPreference:'low-power'}); } catch (e) { /* no WebGL */ }
+let dirty = true, lcdSum = 0, visible = true;
+function no3d(){ gl = null; $('no3d').hidden = false; $('tags').replaceChildren(); }
+cv.addEventListener('webglcontextlost', e=>{ e.preventDefault(); no3d(); });
+addEventListener('resize', ()=>dirty=true);
+if ('IntersectionObserver' in window) new IntersectionObserver(es=>{ visible = es[es.length-1].isIntersecting; if (visible) dirty = true; }).observe(stage);
+const COLORS = DATA.meta.colors, LAYER = DATA.meta.layers;
+let prog, loc = {}, meshes = [], screenTex, screenQuad;
+function shader(type, src){ const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if(!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw gl.getShaderInfoLog(s); return s; }
+function buffer(a){ const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, a, gl.STATIC_DRAW); return b; }
+function initGL(){
+  if (!gl){ no3d(); return; }
+  prog = gl.createProgram();
+  gl.attachShader(prog, shader(gl.VERTEX_SHADER, `attribute vec3 p,n;attribute vec2 uv;uniform mat4 m;uniform mat3 r;uniform float z;varying vec3 vn;varying vec2 vu;
+    void main(){vn=r*n;vu=uv;gl_Position=m*vec4(p+vec3(0.,0.,z),1.);}`));
+  gl.attachShader(prog, shader(gl.FRAGMENT_SHADER, `precision mediump float;varying vec3 vn;varying vec2 vu;uniform vec4 c;uniform sampler2D t;uniform bool tex;
+    void main(){if(tex){gl_FragColor=texture2D(t,vu);return;}vec3 n=normalize(vn);float d=max(dot(n,normalize(vec3(-.4,.6,.7))),0.);float f=max(dot(n,normalize(vec3(.7,-.2,.3))),0.);
+    gl_FragColor=vec4(c.rgb*(.55+.75*d+.3*f)+vec3(.05)*pow(d,8.),c.a);}`));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  for (const k of ['p','n','uv']) loc[k] = gl.getAttribLocation(prog, k);
+  for (const k of ['m','r','z','c','tex']) loc[k] = gl.getUniformLocation(prog, k);
+  for (const [name, b64] of Object.entries(DATA.mesh)){
+    const q = new Int16Array(bytes(b64).buffer), pos = Float32Array.from(q, v => v/100), nor = new Float32Array(pos.length);
+    for (let i=0;i<pos.length;i+=9){
+      const a=[pos[i+3]-pos[i],pos[i+4]-pos[i+1],pos[i+5]-pos[i+2]], b=[pos[i+6]-pos[i],pos[i+7]-pos[i+1],pos[i+8]-pos[i+2]];
+      const n=[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], l=Math.hypot(...n)||1;
+      for (let j=0;j<9;j++) nor[i+j]=n[j%3]/l;
+    }
+    meshes.push({name, p:buffer(pos), n:buffer(nor), count:pos.length/3});
+  }
+  const M = DATA.meta, [x,y] = M.screen, z = M.screen_z, h = M.screen_half;
+  screenQuad = { p:buffer(new Float32Array([x-h,y-h,z, x+h,y-h,z, x+h,y+h,z, x-h,y-h,z, x+h,y+h,z, x-h,y+h,z])), uv:buffer(new Float32Array([0,1,1,1,1,0,0,1,1,0,0,0])) };
+  screenTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, screenTex);
+  for (const [k,v] of [[gl.TEXTURE_MIN_FILTER,gl.LINEAR],[gl.TEXTURE_MAG_FILTER,gl.NEAREST],[gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE],[gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D,k,v);
+}
+const VIEWS = { Iso:[-.55,-.45], Front:[0,0], Back:[Math.PI,0], Left:[Math.PI/2,0], Right:[-Math.PI/2,0], Top:[0,Math.PI/2], Exploded:[-.8,-.6] };
+let yaw = -.55, pitch = -.45, zoom = 1, xray = false, showTags = false, mvp, gap = 0;
+function setView(name){
+  [yaw,pitch] = VIEWS[name]; zoom = 1;
+  $('explode').value = name==='Exploded'?11:0; gap = +$('explode').value;
+  for (const b of $('views').children) b.setAttribute('aria-pressed', String(b.dataset.view===name));
+  dirty = true;
+}
+for (const name in VIEWS){ const b = document.createElement('button'); b.type = 'button'; b.className = 'btn btn-secondary'; b.setAttribute('aria-pressed','false'); b.dataset.view = name; b.dataset.i18n = 'view.'+name; b.textContent = PL.t('view.'+name); b.onclick = ()=>setView(name); $('views').append(b); }
+// rotation: yaw about Y, then pitch about X (negative pitch looks from above)
+function rot(){ const a=Math.cos(yaw), b=Math.sin(yaw), c=Math.cos(-pitch), d=Math.sin(-pitch); return [[a,0,b],[d*b,c,-d*a],[-c*b,d,c*a]]; }
+function camera(){
+  const R = rot(), w = cv.clientWidth, h = cv.clientHeight, mid = [0,0,gap*1.5];
+  const fit = zoom*Math.min(w/(122+gap*3), h/(74+gap*4)), sx = 2*fit/w, sy = 2*fit/h, sz = -1/600;
+  const S=[sx,sy,sz], t=R.map(r=>-(r[0]*mid[0]+r[1]*mid[1]+r[2]*mid[2]));
+  mvp = [R[0][0]*sx,R[1][0]*sy,R[2][0]*sz,0, R[0][1]*sx,R[1][1]*sy,R[2][1]*sz,0, R[0][2]*sx,R[1][2]*sy,R[2][2]*sz,0, t[0]*S[0],t[1]*S[1],t[2]*S[2],1];
+  return [R[0][0],R[1][0],R[2][0], R[0][1],R[1][1],R[2][1], R[0][2],R[1][2],R[2][2]];
+}
+function project(p){ const m=mvp; return [(m[0]*p[0]+m[4]*p[1]+m[8]*p[2]+m[12]+1)*cv.clientWidth/2, (1-(m[1]*p[0]+m[5]*p[1]+m[9]*p[2]+m[13]))*cv.clientHeight/2]; }
+function attr(a, buf, size){ gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, size, gl.FLOAT, false, 0, 0); }
+function draw3d(){
+  if (!gl) return;
+  const r = Math.min(devicePixelRatio||1, 2), w = cv.clientWidth*r|0, h = cv.clientHeight*r|0;
+  if (cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+  gl.viewport(0,0,w,h); gl.clearColor(28/255,25/255,23/255,1); gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST);
+  const R = camera(); gl.uniformMatrix4fv(loc.m,false,mvp); gl.uniformMatrix3fv(loc.r,false,R);
+  const led = W.led(), ledC = led ? [(led>>16)/255,((led>>8)&255)/255,(led&255)/255] : [.3,.3,.32];
+  const caseNames = ['front_case','back_cover','bezel'];
+  for (const pass of [0,1]){
+    for (const m of meshes){
+      const see = xray && caseNames.includes(m.name);
+      if (see !== (pass===1)) continue;
+      attr(loc.p,m.p,3); attr(loc.n,m.n,3); gl.disableVertexAttribArray(loc.uv); gl.uniform1i(loc.tex,0);
+      gl.uniform1f(loc.z,(LAYER[m.name]||0)*gap);
+      gl.uniform4f(loc.c, ...(m.name==='led'?ledC:COLORS[m.name]), see?.22:1);
+      gl.drawArrays(gl.TRIANGLES,0,m.count);
+    }
+    if (pass===0){
+      attr(loc.p,screenQuad.p,3); attr(loc.uv,screenQuad.uv,2); gl.disableVertexAttribArray(loc.n); gl.vertexAttrib3f(loc.n,0,0,1);
+      gl.bindTexture(gl.TEXTURE_2D,screenTex); gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,$('lcd'));
+      gl.uniform1i(loc.tex,1); gl.uniform1f(loc.z,DATA.meta.screen_layer*gap); gl.drawArrays(gl.TRIANGLES,0,6);
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    }
+  }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+}
+const TAGS = [['tag.display',[-23,13,12],1.12],['ESP32-S3 DevKitC-1',[-10,0,3],0],['USB',[-53,0,1],0],['tag.back',[39,15,15],2.8],['tag.keys',[27,-19,15],2.8],['RGB LED',[4,23,14],2.1],['tag.ir',[54,8,10],1.12],['tag.buzzer',[4,-7,12],.84],['tag.screw',[-52,-29,-4],5.1]];
+const tagEls = TAGS.map(([t])=>{ const e=document.createElement('div'); e.className='tag'; if (t.startsWith('tag.')) e.dataset.i18n=t; e.textContent=PL.t(t); $('tags').append(e); return e; });
+function drawTags(){
+  if (!gl) return;
+  TAGS.forEach(([,p,layer],i)=>{ const [x,y]=project([p[0],p[1],p[2]+layer*gap]), e=tagEls[i]; e.style.left=x+'px'; e.style.top=y+'px'; e.hidden = !showTags; });
+}
+// rotate / zoom / tap on 3D buttons
+const pts = new Map(); let moved = 0, tapBtn = 0, pinch = 0;
+function hit(e){
+  if (!mvp || Math.cos(yaw)*Math.cos(pitch) < .4) return 0;
+  const b = cv.getBoundingClientRect(), x=e.clientX-b.left, y=e.clientY-b.top, M=DATA.meta, [cx,cy]=M.dpad_pos, d=M.dpad_pitch;
+  const keys = [[16,cx,cy],[1,cx,cy+d],[2,cx,cy-d],[4,cx-d,cy],[8,cx+d,cy],[32,...M.back_pos]];
+  const z = M.key_z+M.key_layer*gap;
+  const scale = Math.hypot(...[0,1].map(i=>project([d,0,z])[i]-project([0,0,z])[i]));
+  for (const [bit,px,py] of keys){ const [sx,sy]=project([px,py,z]); if (Math.hypot(sx-x,sy-y) < Math.max(scale*.48,12)) return bit; }
+  return 0;
+}
+stage.addEventListener('pointerdown', e=>{ stage.setPointerCapture(e.pointerId); pts.set(e.pointerId,[e.clientX,e.clientY]); moved=0; tapBtn = pts.size===1 ? hit(e) : 0; if (tapBtn) press(tapBtn); });
+stage.addEventListener('pointermove', e=>{
+  const old = pts.get(e.pointerId); if (!old) return; pts.set(e.pointerId,[e.clientX,e.clientY]);
+  if (tapBtn) return;
+  if (pts.size===2){ const [a,b]=[...pts.values()], d=Math.hypot(a[0]-b[0],a[1]-b[1]); if (pinch) zoom=Math.min(4,Math.max(.5,zoom*d/pinch)); pinch=d; dirty=true; return; }
+  dirty = true; yaw += (e.clientX-old[0])*.01; pitch = Math.max(-1.57, Math.min(1.57, pitch+(e.clientY-old[1])*-.01));
+});
+const up = e=>{ pts.delete(e.pointerId); pinch=0; if (tapBtn){ release(tapBtn); tapBtn=0; } };
+stage.addEventListener('pointerup',up); stage.addEventListener('pointercancel',up);
+stage.addEventListener('wheel', e=>{ e.preventDefault(); dirty=true; zoom=Math.min(4,Math.max(.5,zoom*(e.deltaY<0?1.1:.9))); },{passive:false});
+
+// ---------- controls ----------
+for (const b of document.querySelectorAll('[data-b]')){
+  const bit = +b.dataset.b;
+  b.addEventListener('pointerdown', e=>{ e.preventDefault(); b.setPointerCapture(e.pointerId); press(bit); });
+  b.addEventListener('pointerup', ()=>release(bit)); b.addEventListener('pointercancel', ()=>release(bit));
+  b.addEventListener('contextmenu', e=>e.preventDefault());
+}
+const KEYS = {ArrowUp:1,ArrowDown:2,ArrowLeft:4,ArrowRight:8,Enter:16,Backspace:32,Escape:32};
+addEventListener('keydown', e=>{ const b=KEYS[e.key]; if(!b || e.target.tagName==='INPUT') return; e.preventDefault(); if(!e.repeat) press(b); });
+addEventListener('keyup', e=>{ const b=KEYS[e.key]; if(b) release(b); });
+addEventListener('blur', ()=>mask=0);
+$('explode').oninput = e=>{ gap=+e.target.value; dirty=true; };
+$('xray').onclick = e=>{ xray=!xray; dirty=true; e.target.setAttribute('aria-pressed',String(xray)); };
+$('labels').onclick = e=>{ showTags=!showTags; dirty=true; e.target.setAttribute('aria-pressed',String(showTags)); };
+$('din').onchange = e=>W.set_lab_in(+e.target.checked);
+$('adc').oninput = e=>W.set_analog(+e.target.value);
+$('reboot').onclick = ()=>boot();
+$('sound').onclick = e=>{ soundOn=!soundOn; if(soundOn){ audio = audio || new AudioContext(); audio.resume(); } e.target.setAttribute('aria-pressed',String(soundOn)); };
+
+let curHz = 0;
+function frame(){
+  W.tick((performance.now()-t0)|0, mask);
+  drawLcd();
+  if (dirty && visible && gl){ dirty = false; draw3d(); drawTags(); }   // redraw only on change
+  const hz = W.tone_hz();
+  if (hz!==curHz){ curHz=hz; if(osc){osc.stop();osc=null;} if(hz&&soundOn){ osc=audio.createOscillator(); const g=audio.createGain(); g.gain.value=.03; osc.type='square'; osc.frequency.value=hz; osc.connect(g).connect(audio.destination); osc.start(); } }
+  const s = [0,1,2,3,4].map(i=>W.setting(i)), key = s.join();
+  if (key!==lastSetting){ lastSetting=key; store.set(s); }
+  requestAnimationFrame(frame);
+}
+$('lang').onclick = PL.toggleLang;
+PL.applyLang();
+boot().then(()=>{ try { initGL(); } catch (e) { no3d(); } setView('Front'); PL.applyLang(); frame(); }).catch(e=>{ const p=document.createElement('p'); p.className='error'; p.setAttribute('role','alert'); p.textContent=PL.t('sim.fail')+' '+e; document.querySelector('main').prepend(p); });
+</script>
+</body>
+</html>

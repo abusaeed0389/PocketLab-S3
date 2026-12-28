@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#ffffff">
+  <meta name="description" content="PocketLab S3: an ESP32-S3 pocket electronics lab with Wi-Fi and BLE scanning, GPIO tools, website and Android app.">
+  <title>PocketLab S3</title>
+  <link rel="icon" href="logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a class="skip" href="#view" onclick="event.preventDefault();document.getElementById('view').focus()" data-i18n="skip">Skip to content</a>
+  <header>
+    <a class="brand" href="#home"><img src="logo.svg" alt="" width="32" height="32"><span>PocketLab S3</span></a>
+    <a id="status" class="status" href="#connect"></a>
+    <button id="lang" class="btn btn-ghost" type="button" data-i18n="lang.switch">বাংলা</button>
+    <a id="cta" class="btn btn-primary" href="#connect" data-i18n="home.connect">Connect device</a>
+  </header>
+  <div class="shell">
+    <nav id="side" data-i18n-label="ui.main"></nav>
+    <main id="view" tabindex="-1"></main>
+  </div>
+  <footer id="foot"></footer>
+  <nav id="menu" data-i18n-label="nav.more" hidden></nav>
+  <nav id="tabs" data-i18n-label="ui.sections"></nav>
+  <noscript>PocketLab S3 needs JavaScript. <span lang="bn">PocketLab S3 চালাতে JavaScript লাগবে।</span></noscript>
+  <script src="lang/en.js"></script>
+  <script src="lang/bn.js"></script>
+  <script src="i18n.js"></script>
+  <script src="release.js"></script>
+  <script src="transport.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
