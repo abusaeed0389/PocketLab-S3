@@ -1,0 +1,244 @@
+# Unzip an uploaded project ZIP, check it, build the Android APK and the firmware,
+# and publish a GitHub Release. Vercel hosts the website.
+#
+# Settings > Actions > General > Workflow permissions: "Read and write permissions".
+# Optional secrets for a signed release APK (without them a debug APK is built):
+#   KEYSTORE_BASE64, KEYSTORE_PASSWORD, KEY_ALIAS, KEY_PASSWORD
+name: PocketLab
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pocketlab
+  cancel-in-progress: false
+
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Unzip into the repository root
+        run: |
+          shopt -s nullglob dotglob
+          zips=(*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "No ZIP found, nothing to unzip."; exit 0; fi
+          for z in "${zips[@]}"; do
+            tmp=$(mktemp -d)
+            unzip -q "$z" -d "$tmp"
+            rm -rf "$tmp/__MACOSX"
+            src="$tmp"
+            items=("$tmp"/*)
+            if [ ${#items[@]} -eq 1 ] && [ -d "${items[0]}" ] && [ "$(basename "${items[0]}")" != ".github" ]; then
+              src="${items[0]}"
+            fi
+            if [ -d "$src/android" ]; then   # drop files that older versions of this project used
+              rm -rf index.html flash prototype/index.html README-BANGLA.md
+            fi
+            rm -rf "$src/.github/workflows"   # the Actions token is not allowed to push workflow files
+            cp -a "$src"/. .
+            rm -- "$z"
+          done
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Unzip project files"
+          git push
+
+  validate:
+    needs: unzip
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Required files
+        run: |
+          for f in VERSION firmware/platformio.ini android/app/build.gradle android/gradlew web/build.mjs web/site/index.html; do
+            test -f "$f" || { echo "::error::$f is missing. Upload the project ZIP."; exit 1; }
+          done
+      - name: No secrets in the repository
+        run: |
+          if git ls-files | grep -E '\.(jks|keystore|p12|pfx|pem|key)$|(^|/)\.env(\.|$)'; then
+            echo "::error::A key or .env file is committed. Remove it and change the password or key."; exit 1
+          fi
+          if git grep -nIE 'BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{36}|github_pat_[A-Za-z0-9_]{40,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}' -- . ':!.github/workflows'; then
+            echo "::error::Something that looks like a secret is committed."; exit 1
+          fi
+      - name: Versions match
+        run: |
+          version=$(tr -d ' \r\n' < VERSION)
+          grep -qF "#define FW_VERSION  \"$version\"" firmware/include/config.h || { echo "::error::VERSION and FW_VERSION in config.h differ."; exit 1; }
+      - name: Pin map and device UI tests
+        run: |
+          python3 tools/check_pins.py
+          g++ -std=c++17 -Ifirmware/include -Itools/sim tools/test_ui.cpp firmware/src/{menu,dashboard,display,gpio_lab,i2c_scanner,wifi_info,bluetooth_info,ir_remote,settings}.cpp -o "$RUNNER_TEMP/test_ui"
+          "$RUNNER_TEMP/test_ui"
+      - name: Website checks
+        run: |
+          for f in web/site/*.js web/site/lang/*.js; do node --check "$f"; done
+          node -e 'global.window={};require("./web/site/lang/en.js");require("./web/site/lang/bn.js");
+            const {en,bn}=window.PL_LANG, miss=Object.keys({...en,...bn}).filter(k=>!(k in en&&k in bn));
+            if(miss.length){console.error("Missing translations:",miss);process.exit(1)}'
+          rm -f web/release.json      # this checks the source, not the published downloads
+          node web/build.mjs
+
+  apk:
+    needs: validate
+    runs-on: ubuntu-latest
+    outputs:
+      channel: ${{ steps.build.outputs.channel }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Build APK
+        id: build
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: |
+          set -o pipefail
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+            task=assembleRelease channel=release
+          else
+            echo "::notice::No signing secrets: building a debug APK."
+            task=assembleDebug channel=debug
+          fi
+          cd android
+          bash ./gradlew "$task" --stacktrace --no-daemon 2>&1 | tee ../gradle.log
+          cd ..
+          cp android/app/build/outputs/apk/$channel/app-$channel.apk PocketLab-S3.apk
+          echo "channel=$channel" >> "$GITHUB_OUTPUT"
+      - name: Check APK
+        run: |
+          apksigner=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)/apksigner
+          "$apksigner" verify PocketLab-S3.apk
+          unzip -l PocketLab-S3.apk | grep -q 'assets/index.html' || { echo "::error::The website is not inside the APK."; exit 1; }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: PocketLab-S3-${{ steps.build.outputs.channel }}
+          path: PocketLab-S3.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: gradle-log
+          path: gradle.log
+          if-no-files-found: ignore
+
+  firmware:
+    needs: validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Build firmware
+        run: |
+          set -o pipefail
+          pip install "platformio==6.1.*" esptool==4.8.1
+          pio run -d firmware -e hardware -e hardware_v10 -e wokwi 2>&1 | tee firmware.log
+          boot_app0=~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin
+          mkdir out
+          for pair in hardware:v11 hardware_v10:v10; do
+            b=firmware/.pio/build/${pair%:*}
+            python -m esptool --chip esp32s3 merge_bin -o out/firmware-${pair#*:}.bin \
+              --flash_mode keep --flash_size 16MB \
+              0x0 $b/bootloader.bin 0x8000 $b/partitions.bin 0xe000 $boot_app0 0x10000 $b/firmware.bin
+          done
+      - name: Check images and write metadata
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os, sys
+          images = []
+          for board, rev in (("v11", "DevKitC-1 v1.1"), ("v10", "DevKitC-1 v1.0")):
+              name = f"firmware-{board}.bin"
+              data = open(f"out/{name}", "rb").read()
+              if len(data) < 0x20000 or data[0] != 0xE9:
+                  sys.exit(f"{name} is not a complete ESP32-S3 image")
+              images.append({"file": name, "board": rev, "offset": 0, "size": len(data),
+                             "sha256": hashlib.sha256(data).hexdigest()})
+          json.dump({"name": "PocketLab S3", "version": open("VERSION").read().strip(),
+                     "chip": "ESP32-S3", "commit": os.environ["GITHUB_SHA"],
+                     "verifiedOnHardware": False, "images": images},
+                    open("out/firmware-metadata.json", "w"), indent=2)
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: firmware
+          path: out/*
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: firmware-log
+          path: firmware.log
+          if-no-files-found: ignore
+
+  release:
+    needs: [apk, firmware]
+    # publishes the APK even if the firmware failed; the run is still marked failed
+    if: ${{ !cancelled() && needs.apk.result == 'success' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+          fetch-depth: 0
+      - uses: actions/download-artifact@v8
+        with:
+          name: PocketLab-S3-${{ needs.apk.outputs.channel }}
+          path: out
+      - uses: actions/download-artifact@v8
+        if: needs.firmware.result == 'success'
+        with:
+          name: firmware
+          path: out
+      - name: Publish release and tell the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CHANNEL: ${{ needs.apk.outputs.channel }}
+          FIRMWARE: ${{ needs.firmware.result == 'success' }}
+        run: |
+          version=$(tr -d ' \r\n' < VERSION)
+          tag="v$version-build.$GITHUB_RUN_NUMBER"
+          (cd out && sha256sum * > ../SHA256SUMS.txt) && mv SHA256SUMS.txt out/
+          base="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$tag"
+          {
+            echo "APK: $CHANNEL build. Firmware included: $FIRMWARE. Not verified on real hardware."
+            echo
+            for f in out/*; do echo "- [$(basename "$f")]($base/$(basename "$f"))"; done
+          } > notes.md
+          gh release create "$tag" out/* --title "PocketLab S3 $tag" --notes-file notes.md
+          cat notes.md >> "$GITHUB_STEP_SUMMARY"
+          printf '{"repo":"%s","tag":"%s","version":"%s","date":"%s","channel":"%s","firmware":%s}\n' \
+            "$GITHUB_REPOSITORY" "$tag" "$version" "$(date -u +%F)" "$CHANNEL" "$FIRMWARE" > web/release.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add web/release.json
+          git commit -m "Release $tag"
+          git pull --rebase
+          git push
